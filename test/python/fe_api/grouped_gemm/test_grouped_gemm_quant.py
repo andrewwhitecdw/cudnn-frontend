@@ -12,6 +12,7 @@ Used for FC2 (forward down-projection) and dFC1 (backward FC1 GEMMs).
 import torch
 import pytest
 from test_utils import torch_fork_set_rng
+from collections.abc import Mapping
 from fe_api.test_fe_api_utils import DYNAMIC_SHAPES_M_VALUES
 from fe_api.grouped_gemm.test_grouped_gemm_swiglu_utils import (
     allocate_grouped_gemm_input_tensors,
@@ -38,12 +39,30 @@ def _apply_grouped_gemm_cfg_overrides(cfg, cfg_overrides=None):
     if cfg_overrides is None:
         return cfg
 
+    if not isinstance(cfg_overrides, Mapping):
+        raise TypeError(
+            f"cfg_overrides must be a dict-like mapping or None, got {type(cfg_overrides).__name__}"
+        )
+
     cfg = dict(cfg)
     cfg.update(cfg_overrides)
     if "group_m_list" in cfg_overrides:
         cfg["group_m_list"] = list(cfg["group_m_list"])
         cfg["l"] = len(cfg["group_m_list"])
     return cfg
+
+
+@pytest.mark.L0
+def test_apply_grouped_gemm_cfg_overrides_rejects_non_mapping():
+    """_apply_grouped_gemm_cfg_overrides should reject non-dict overrides early."""
+    cfg = {
+        "n": 256,
+        "k": 128,
+        "l": 3,
+        "group_m_list": [64, 128, 64],
+    }
+    with pytest.raises(TypeError, match="cfg_overrides must be a dict-like mapping or None"):
+        _apply_grouped_gemm_cfg_overrides(cfg, cfg_overrides="not a dict")
 
 
 def _make_discrete_grouped_gemm_quant_cfg(
