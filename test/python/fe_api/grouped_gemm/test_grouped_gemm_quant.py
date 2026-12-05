@@ -276,7 +276,10 @@ def test_grouped_gemm_quant_wrapper_cache_partial_dynamic_smoke(request, monkeyp
 
 @pytest.mark.L0
 @torch_fork_set_rng(seed=1)
-@pytest.mark.parametrize("ab_dtype", [pytest.param(torch.float4_e2m1fn_x2, id="fp4")])
+@pytest.mark.parametrize(
+    "ab_dtype",
+    [pytest.param(torch.float4_e2m1fn_x2, id="fp4"), pytest.param(torch.float8_e4m3fn, id="fp8")],
+)
 def test_grouped_gemm_quant_wrapper_cache_full_dynamic_smoke(request, monkeypatch, ab_dtype):
     compile_count, cache_entries = _test_grouped_gemm_quant_wrapper_dynamic_nk_cache_behavior(
         request=request,
@@ -890,6 +893,9 @@ def _test_grouped_gemm_quant_wrapper_dynamic_nk_cache_behavior(
     monkeypatch.setenv("CUDNN_FE_GROUPED_GEMM_DYNAMIC_MNKL", "1")
     grouped_gemm_quant_api._cache_of_GroupedGemmQuantSm100Objects.clear()
 
+    is_fp8 = ab_dtype in (torch.float8_e4m3fn, torch.float8_e5m2)
+    d_dtype = torch.float8_e4m3fn if is_fp8 else torch.bfloat16
+    sf_vec_size = 32 if is_fp8 else 16
     compile_count = {"value": 0}
     original_compile = grouped_gemm_quant_api.GroupedGemmQuantSm100.compile
 
@@ -903,12 +909,12 @@ def _test_grouped_gemm_quant_wrapper_dynamic_nk_cache_behavior(
         request=request,
         ab_dtype=ab_dtype,
         c_dtype=torch.bfloat16,
-        d_dtype=torch.bfloat16,
+        d_dtype=d_dtype,
         cd_major="n",
         acc_dtype=torch.float32,
         mma_tiler_mn=(256, 256),
         cluster_shape_mn=(2, 1),
-        sf_vec_size=16,
+        sf_vec_size=sf_vec_size,
         sf_dtype=torch.float8_e8m0fnu,
         vector_f32=False,
         discrete_col_sfd=False,
